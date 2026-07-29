@@ -1,3 +1,4 @@
+// main.js
 import { styles } from './style.js';
 import { renderNavbar } from './components/navbar.js';
 import { renderSidebar } from './components/sidebar.js';
@@ -11,6 +12,8 @@ import './components/ac-card.js?v=2';
 import { renderFavorites } from './components/favorites.js';
 import { renderScenes } from './components/scenes.js';
 import { renderMusicDashboard, renderMusicPopup, renderMusicJoinDialog, renderMediaBrowserDialog } from './components/music-card.js';
+import './components/robo-card.js';
+import { handleMasterCTCycle } from './components/master-ct.js';
 
 console.log("NC-PLATFORM: Loading Premium Design with Storage API...");
 
@@ -27,6 +30,7 @@ class NcPlatform extends HTMLElement {
 
     this.state = {
       data: localData, // Start with local data, will upgrade to server data
+      masterCTStates: {},
       profileMenuOpen: false,
       selectedFloorId: initialFloorId,
       selectedRoomId: initialRoomId,
@@ -56,8 +60,12 @@ class NcPlatform extends HTMLElement {
       mediaBrowserOpen: false, 
       mediaBrowserData: null,
       dragOverCardId: null,
+      roboControlOpen: false,
+      selectedRoboId: null,
+
+
     };
-    
+
     this.floorTabsScrollLeft = 0;
     this.sidebarScrollTop = 0;
     this.detailScrollTop = 0;
@@ -73,9 +81,9 @@ class NcPlatform extends HTMLElement {
     this.attachShadow({ mode: 'open' });
   }
 
-  // --- 1. INITIALIZATION & CONNECTION ---
+   // --- 1. INITIALIZATION & CONNECTION ---
   
-  connectedCallback() {
+   connectedCallback() {
     // Determine if we are running in standalone mode (No HA)
     setTimeout(() => {
       if (!this._hass) {
@@ -84,6 +92,7 @@ class NcPlatform extends HTMLElement {
       }
     }, 1000);
   }
+
 
   set hass(hass) {
     const oldHass = this._hass;
@@ -110,6 +119,14 @@ if (this.state.acControlOpen) {
   }
   return;
 }
+// --- LIVE UPDATE FOR ROBO POPUP ---
+if (this.state.roboControlOpen) {
+  const roboCard = this.shadowRoot.getElementById('popupRoboCard');
+  if (roboCard) {
+      roboCard.hass = hass;
+  }
+  return; // Don't re-render the whole screen while popup is active
+}
 
 // Tunable popup re-renders safely — background can update
 // if (this.state.tunableControlOpen) { return; }
@@ -119,6 +136,7 @@ if (this.state.acControlOpen) {
 if (this.state.dialogOpen) {
  return;
 }
+
 
     // // Prevent UI jumps while other dialogs are open
     // if (this.state.dialogOpen || this.state.coverControlOpen || 
@@ -543,21 +561,21 @@ updateLightSliderUI(value) {
   }
 
   handleMediaItemClick(entityId, contentId, contentType, canPlay, canExpand) {
-    if (canExpand && !canPlay) {
-        // It's a folder: Open it!
-        this.openCustomMediaBrowser(entityId, contentId, contentType);
-    } else if (canPlay || (canExpand && canPlay)) {
-        // It's a track: Play it in the background!
-        this._hass.callService("media_player", "play_media", {
-            entity_id: entityId,
-            media_content_id: contentId,
-            media_content_type: contentType
-        });
-        
-        // ✅ REMOVED: this.closeMediaBrowser(); 
-        // Now the popup stays open so you can keep browsing!
-    }
- }
+     if (canExpand && !canPlay) {
+         // It's a folder: Open it!
+         this.openCustomMediaBrowser(entityId, contentId, contentType);
+     } else if (canPlay || (canExpand && canPlay)) {
+         // It's a track: Play it!
+         this._hass.callService("media_player", "play_media", {
+             entity_id: entityId,
+             media_content_id: contentId,
+             media_content_type: contentType
+         });
+         // Cleanly close the dialog so you can see the player
+         this.closeMediaBrowser();
+     }
+  }
+
   closeMediaBrowser() {
     this.state.mediaBrowserOpen = false;
     this.forceRender();
@@ -637,17 +655,14 @@ async deleteMediaItem(entityId, itemContentId, currentFolderId, currentContentTy
   if (!this._hass) return;
 
   try {
-      // 1. Clean the exact file path Home Assistant gives us
+      // 1. Clean the file path so it's just the exact file name (e.g. "Song.mp3")
       let deletePath = itemContentId;
-      
-      // 🚨 THE FIX: Catch the exact string your system generates
-      if (deletePath.startsWith('media-source://media_source/local/')) {
-          deletePath = deletePath.replace('media-source://media_source/local/', '');
-      } else if (deletePath.startsWith('media-source://local/')) {
+      if (deletePath.startsWith('media-source://local/')) {
           deletePath = deletePath.replace('media-source://local/', '');
+      } else if (deletePath.startsWith('media-source://local')) {
+          deletePath = deletePath.replace('media-source://local', '');
       }
       
-      // Strip any accidental leading slashes
       if (deletePath.startsWith('/')) {
           deletePath = deletePath.substring(1);
       }
@@ -670,7 +685,7 @@ async deleteMediaItem(entityId, itemContentId, currentFolderId, currentContentTy
       
   } catch (err) {
       console.error("Delete failed:", err);
-      alert("Delete failed! Check the console for details.");
+      alert("Delete failed! Did you add the shell_command to configuration.yaml and restart Home Assistant?");
   }
 }
   
@@ -778,6 +793,51 @@ async deleteMediaItem(entityId, itemContentId, currentFolderId, currentContentTy
     window.onpopstate = null; // Clean up listener
     this.forceRender();
   }
+
+  openRoboControl(entityId, customName) {
+    this.state.selectedRoboId = entityId;
+    this.state.roboControlOpen = true;
+    this.forceRender();
+
+    // Push history state so 'Back' button closes popup
+    window.history.pushState({ popup: 'robo' }, '', window.location.pathname + '#robo-control');
+    window.onpopstate = (event) => {
+        if (this.state.roboControlOpen) {
+            this.closeRoboControl(false);
+        }
+    };
+
+    // Pass configuration to the web component
+    setTimeout(() => {
+        const roboCard = this.shadowRoot.getElementById('popupRoboCard');
+        if (roboCard && this._hass) {
+            let foundCard = this.findCardByEntity(entityId);
+            const entity = this._hass.states[entityId];
+            const friendlyName = entity ? entity.attributes.friendly_name : "Robo Vac";
+            
+            const config = {
+                name: customName || (foundCard ? foundCard.name : friendlyName),
+                entity: entityId
+            };
+            
+            // If you have custom mapping from your dialog, pass it here
+            if (foundCard && foundCard.custom_entities) {
+                config = { ...config, ...foundCard.custom_entities };
+            }
+
+            if (typeof roboCard.setConfig === 'function') {
+                roboCard.setConfig(config);
+                roboCard.hass = this._hass;
+            }
+        }
+    }, 100);
+  }
+
+  closeRoboControl(goBack = true) {
+    this.state.roboControlOpen = false;
+    window.onpopstate = null;
+    this.forceRender();
+  }
   handleAddAcClick(floorId) {
     this.state.selectedFloorId = floorId;
     const floor = this.state.data.find(f => f.id === floorId);
@@ -793,18 +853,23 @@ async deleteMediaItem(entityId, itemContentId, currentFolderId, currentContentTy
     }
   }
 
-toggleACPower(powerEntityId, turnOn) {
-    if (!this._hass || !powerEntityId) return;
-    const service = turnOn ? 'turn_on' : 'turn_off';
+  toggleACPower(entityId, turnOn) {
+    if (!this._hass || !entityId) return;
+
+    // We default to 'cool' when turning on from the quick-toggle button
+    const targetMode = turnOn ? 'cool' : 'off';
 
     // ✅ OPTIMISTIC UPDATE: Instantly update the local state and UI
-    if (this._hass.states[powerEntityId]) {
-      this._hass.states[powerEntityId].state = turnOn ? 'on' : 'off';
+    if (this._hass.states[entityId]) {
+      this._hass.states[entityId].state = targetMode;
       this.forceRender(); // ← Re-renders the mini card immediately!
     }
 
-    // Send the actual command to Home Assistant
-    this._hass.callService('switch', service, { entity_id: powerEntityId });
+    // Send the actual command to Home Assistant using the climate domain
+    this._hass.callService('climate', 'set_hvac_mode', { 
+      entity_id: entityId,
+      hvac_mode: targetMode
+    });
   }
 
 setFanSpeed(entityId, valuePct) {
@@ -1326,6 +1391,22 @@ toggleCardDisable(floorId, roomId, cardId) {
     this.forceRender();
   }
 
+  // Helper to find a card by ID across all floors and rooms
+  findCardById(cardId) {
+    for (const floor of this.state.data) {
+      for (const room of floor.rooms || []) {
+        const card = (room.cards || []).find(c => c.id === cardId);
+        if (card) return card;
+      }
+    }
+    return null;
+  }
+
+  executeMasterCT(cardId) {
+    handleMasterCTCycle(cardId, this);
+  }
+
+
   performAction(entityId, serviceName) {
     if (!this._hass) return;
     const domain = entityId.split('.')[0];
@@ -1432,23 +1513,12 @@ setIcon(icon) {
     // --- 1. HANDLE CUSTOM AC DIALOG ---
     if (this.state.dialogType === 'add-ac-custom') {
         const nameVal = this.shadowRoot.getElementById('ac-name')?.value || "AC Unit";
-        const baseId = this.shadowRoot.getElementById('ac-base-id')?.value?.trim();
+        const selectedEntity = this.shadowRoot.getElementById('ac-entity-id')?.value;
         
-        if (!baseId) {
-            alert("AC Base ID is required! (e.g., ac_00)");
+        if (!selectedEntity) {
+            alert("Please select an AC entity from the list!");
             return;
         }
-
-        const customEntities = {
-            power: `switch.${baseId}_power_smart`,
-            room_temp: `sensor.${baseId}_room_temp`,
-            target_temp: `number.${baseId}_target_temp`,
-            setpoint_feedback: `sensor.${baseId}_setpoint_feedback`,
-            fan_speed: `input_select.${baseId}_fan_speed`,
-            fan_dir: `input_select.${baseId}_fan_direction`,
-            mode_control: `input_select.${baseId}_mode_selector`,
-            error_sensor: `sensor.${baseId}_error_code`
-        };
 
         const f = this.state.data.find(f => f.id === this.state.selectedFloorId);
         const roomId = this.state.selectedRoomId || (f?.rooms.length > 0 ? f.rooms[0].id : null);
@@ -1457,16 +1527,38 @@ setIcon(icon) {
         if (r) {
             r.cards.push({ 
                 id: 'c' + Date.now(), 
-                entityId: `ac_custom.${baseId}`, // Virtual identifier
+                entityId: selectedEntity,
                 name: nameVal, 
-                type: 'climate_custom',
-                custom_entities: customEntities 
+                type: 'climate'
             });
         }
         
         this.saveData();
         this.closeDialog();
         return; 
+    }
+
+    // --- 1.5 HANDLE VACUUM DIALOG ---
+    if (this.state.dialogType === 'add-vacuum') {
+      const nameVal = this.shadowRoot.getElementById('robo-name')?.value || "Vacuum";
+      const selectedEntity = this.shadowRoot.getElementById('robo-entity-id')?.value;
+      
+      if (!selectedEntity) { alert("Please select a Vacuum entity!"); return; }
+
+      const f = this.state.data.find(f => f.id === this.state.selectedFloorId);
+      const r = f?.rooms.find(r => r.id === (this.state.selectedRoomId || (f.rooms[0]?.id)));
+
+      if (r) {
+          r.cards.push({ 
+              id: 'c' + Date.now(), 
+              entityId: selectedEntity,
+              name: nameVal, 
+              type: 'vacuum'
+          });
+      }
+      this.saveData();
+      this.closeDialog();
+      return; 
     }
 
     // --- 2. STANDARD LOGIC ---
@@ -1479,10 +1571,11 @@ setIcon(icon) {
     if (this.state.dialogType === 'add-card') {
       value = entitySelect ? entitySelect.value : '';
       if (!value && searchInput && searchInput.value) value = searchInput.value.trim();
-      // Auto-prefix climate if typed manually without domain
       if (value && !value.includes('.') && this.state.selectedDeviceType === 'climate') value = `climate.${value}`;
-      // Fallback
       if (!value && this.state.dialogInput) value = this.state.dialogInput;
+      
+      // ✅ FIX: Allow Master CT cards to be saved even if no single entity is selected from the dropdown
+      if (!value && this.state.selectedDeviceType === 'master_ct') value = 'master_ct_' + Date.now();
     } else {
       value = input ? input.value.trim() : this.state.dialogInput;
     }
@@ -1519,7 +1612,6 @@ setIcon(icon) {
         const nameInput = this.shadowRoot.getElementById('dialog-name-input');
         const customName = nameInput?.value || '';
         
-        // Base Card Object
         const newCard = { 
           id: 'c' + Date.now(), 
           entityId: value, 
@@ -1527,45 +1619,31 @@ setIcon(icon) {
           type: value.split('.')[0], 
         };
         
-        // ✅ 1. Save Override
-        if (this.state.selectedDeviceType) {
-          newCard.deviceTypeOverride = this.state.selectedDeviceType;
-        }
+        if (this.state.selectedDeviceType) newCard.deviceTypeOverride = this.state.selectedDeviceType;
         
-        // ✅ 2. Save Light Type
         const effectiveType = this.state.selectedDeviceType || newCard.type;
-        if (effectiveType === 'light' && this.state.selectedLightType) {
-          newCard.lightType = this.state.selectedLightType;
-        }
+        if (effectiveType === 'light' && this.state.selectedLightType) newCard.lightType = this.state.selectedLightType;
         
-        // ✅ 3. Save Custom Icon
-        if (this.state.dialogIcon) {
-          newCard.customIcon = this.state.dialogIcon;
-        }
+        if (this.state.dialogIcon) newCard.customIcon = this.state.dialogIcon;
         
-        // ✅ 4. NEW: Save Invert CT checkbox for new cards
         const invertCTCheckbox = this.shadowRoot.getElementById('invert-ct-checkbox');
-        if (invertCTCheckbox && invertCTCheckbox.checked) {
-          newCard.invertColorTemp = true;
-        }
+        if (invertCTCheckbox && invertCTCheckbox.checked) newCard.invertColorTemp = true;
 
-        // ✅ 5. NEW: Save Favorite checkbox for new cards
         const favCheckbox = this.shadowRoot.getElementById('favorite-checkbox');
-        if (favCheckbox && favCheckbox.checked) {
-          newCard.isFavorite = true; 
+        if (favCheckbox && favCheckbox.checked) newCard.isFavorite = true; 
+
+        const sceneCb = this.shadowRoot.getElementById('scene-checkbox');
+        if (sceneCb && sceneCb.checked) newCard.isSceneTab = true; 
+
+        const linkedSelect = this.shadowRoot.getElementById('linked-entity-select');
+        if (linkedSelect && linkedSelect.value) newCard.linkedEntityId = linkedSelect.value;
+        
+        // ✅ MASTER CT TARGETS SAVING (ADD)
+        const ctTargets = this.shadowRoot.getElementById('master-ct-targets');
+        if (ctTargets && ctTargets.value) {
+            newCard.targetEntities = ctTargets.value;
         }
 
-        // ✅ 6. NEW: Save Scene checkbox for new cards
-        const sceneCb = this.shadowRoot.getElementById('scene-checkbox');
-        if (sceneCb && sceneCb.checked) {
-          newCard.isSceneTab = true; 
-        }
-        // ✅ Save Linked Entity
-        const linkedSelect = this.shadowRoot.getElementById('linked-entity-select');
-        if (linkedSelect && linkedSelect.value) {
-          newCard.linkedEntityId = linkedSelect.value;
-        }
-        
         r.cards.push(newCard);
       }
     }
@@ -1578,66 +1656,47 @@ setIcon(icon) {
       if (c) {
         c.name = value;
         
-        // ✅ 1. Update Device Type
-        if (this.state.selectedDeviceType) {
-          c.deviceTypeOverride = this.state.selectedDeviceType;
-        } else {
-          delete c.deviceTypeOverride;
-        }
+        if (this.state.selectedDeviceType) c.deviceTypeOverride = this.state.selectedDeviceType;
+        else delete c.deviceTypeOverride;
         
-        // ✅ 2. Update Light Type
         const effectiveType = c.deviceTypeOverride || c.type;
-        if (effectiveType === 'light' && this.state.selectedLightType) {
-          c.lightType = this.state.selectedLightType;
-        } else {
-          delete c.lightType;
-        }
+        if (effectiveType === 'light' && this.state.selectedLightType) c.lightType = this.state.selectedLightType;
+        else delete c.lightType;
         
-        // ✅ 3. Update Custom Icon
-        if (this.state.dialogIcon) {
-          c.customIcon = this.state.dialogIcon;
-        } else {
-          delete c.customIcon;
-        }
-      }
-      // ✅ Save the Invert CT checkbox state
-const invertCTCheckbox = this.shadowRoot.getElementById('invert-ct-checkbox');
-if (invertCTCheckbox) {
-  if (invertCTCheckbox.checked) {
-    c.invertColorTemp = true;
-  } else {
-    delete c.invertColorTemp;
-  }
-}
-// ✅ Save the Favorite checkbox state
-        const favCheckbox = this.shadowRoot.getElementById('favorite-checkbox');
-        if (favCheckbox) {
-          if (favCheckbox.checked) {
-            c.isFavorite = true; 
-          } else {
-            delete c.isFavorite; 
-          }
-        }
+        if (this.state.dialogIcon) c.customIcon = this.state.dialogIcon;
+        else delete c.customIcon;
         
-        // ✅ NEW: Save the Scene checkbox state
-        const sceneCb = this.shadowRoot.getElementById('scene-checkbox');
-        if (sceneCb) {
-          if (sceneCb.checked) {
-            c.isSceneTab = true; 
-          } else {
-            delete c.isSceneTab; 
-          }
+        const invertCTCheckbox = this.shadowRoot.getElementById('invert-ct-checkbox');
+        if (invertCTCheckbox) {
+          if (invertCTCheckbox.checked) c.invertColorTemp = true;
+          else delete c.invertColorTemp;
         }
 
-        // ✅ Save Linked Entity state for existing cards
+        const favCheckbox = this.shadowRoot.getElementById('favorite-checkbox');
+        if (favCheckbox) {
+          if (favCheckbox.checked) c.isFavorite = true; 
+          else delete c.isFavorite; 
+        }
+        
+        const sceneCb = this.shadowRoot.getElementById('scene-checkbox');
+        if (sceneCb) {
+          if (sceneCb.checked) c.isSceneTab = true; 
+          else delete c.isSceneTab; 
+        }
+
         const linkedSelect = this.shadowRoot.getElementById('linked-entity-select');
         if (linkedSelect) {
-          if (linkedSelect.value) {
-            c.linkedEntityId = linkedSelect.value;
-          } else {
-            delete c.linkedEntityId;
-          }
+          if (linkedSelect.value) c.linkedEntityId = linkedSelect.value;
+          else delete c.linkedEntityId;
         }
+
+        // ✅ MASTER CT TARGETS SAVING (EDIT)
+        const ctTargets = this.shadowRoot.getElementById('master-ct-targets');
+        if (ctTargets) {
+            if (ctTargets.value) c.targetEntities = ctTargets.value;
+            else delete c.targetEntities;
+        }
+      }
     }
     
     this.saveData();
@@ -1851,39 +1910,37 @@ if (invertCTCheckbox) {
           const isEdit = this.state.editMode;
 
 // 1. Data Processing
-          (this.state.data || []).forEach(floor => {
-            const acsOnFloor = [];
-            
-            (floor.rooms || []).forEach(room => {
-              (room.cards || []).forEach(card => {
-                if (card.type === 'climate' || card.type === 'climate_custom' || (card.entityId && card.entityId.startsWith('climate.'))) {
-                   const customConfig = card.custom_entities || {};
-                   const acItem = { 
-                     name: card.name, 
-                     entityId: card.entityId,
-                     floorId: floor.id,
-                     roomId: room.id, 
-                     cardId: card.id,
-                     customConfig: customConfig
-                   };
-                   
-                   acsOnFloor.push(acItem);
-                   
-                   if (customConfig.power && this._hass.states[customConfig.power]) {
-                       if (this._hass.states[customConfig.power].state === 'on') totalActive++;
-                   }
-                   if (customConfig.room_temp && this._hass.states[customConfig.room_temp]) {
-                       const t = parseFloat(this._hass.states[customConfig.room_temp].state);
-                       if (!isNaN(t)) { totalTemp += t; tempCount++; }
-                   }
-                }
-              });
-            });
-            
-            if (acsOnFloor.length > 0 || isEdit) {
-              floorGroups.push({ id: floor.id, name: floor.name, acs: acsOnFloor });
-            }
-          });
+(this.state.data || []).forEach(floor => {
+  const acsOnFloor = [];
+  
+  (floor.rooms || []).forEach(room => {
+    (room.cards || []).forEach(card => {
+      // If it's a climate card
+      if (card.type === 'climate' || card.type === 'climate_custom' || (card.entityId && card.entityId.startsWith('climate.'))) {
+         const acItem = { 
+           name: card.name, 
+           entityId: card.entityId,
+           floorId: floor.id,
+           roomId: room.id, 
+           cardId: card.id
+         };
+         acsOnFloor.push(acItem);
+         
+         // Check Home Assistant state directly
+         const stateObj = this._hass.states[card.entityId];
+         if (stateObj) {
+             if (stateObj.state !== 'off') totalActive++;
+             const currentTemp = parseFloat(stateObj.attributes.current_temperature);
+             if (!isNaN(currentTemp)) { totalTemp += currentTemp; tempCount++; }
+         }
+      }
+    });
+  });
+  
+  if (acsOnFloor.length > 0 || isEdit) {
+    floorGroups.push({ id: floor.id, name: floor.name, acs: acsOnFloor });
+  }
+});
 
           const avgTemp = tempCount > 0 ? (totalTemp / tempCount).toFixed(1) : '--';
 
@@ -1918,65 +1975,55 @@ const heroHTML = `
               
               <div class="ac-cards-grid" style="padding:0;"> 
                 
-${group.acs.map(item => {
-                   const c = item.customConfig;
-                   
-                   let isActive = false;
-                   if (c.power && this._hass.states[c.power]) {
-                       isActive = this._hass.states[c.power].state === 'on';
-                   }
-
-                   let state = 'off';
-                   if (c.mode_control && this._hass.states[c.mode_control]) {
-                       state = this._hass.states[c.mode_control].state.toLowerCase();
-                   }
-
-                   let currentTemp = '--';
-                   if (c.room_temp && this._hass.states[c.room_temp]) {
-                       const t = parseFloat(this._hass.states[c.room_temp].state);
-                       if (!isNaN(t)) currentTemp = Math.round(t);
-                   }
-
-                   let modeClass = '';
-                   if (state === 'cool') modeClass = 'cool';
-                   if (state === 'heat') modeClass = 'heat';
-                   if (state === 'dry') modeClass = 'dry';
-
-                   const clickAction = isEdit 
-                     ? `event.stopPropagation(); window.ncPlatform.state.selectedFloorId = '${item.floorId}'; window.ncPlatform.state.selectedRoomId = '${item.roomId}'; window.ncPlatform.openEditDialog('card', '${item.cardId}');`
-                     : `window.ncPlatform.openACControl('${item.entityId}', '${item.name || ''}')`; 
-
-                   // INSIDE THE AC CARD RENDER
-return `
-                    <div class="device-card type-climate ${modeClass} ${isActive ? 'active' : ''} ${isEdit ? 'card-edit-mode' : ''}"
-                         onclick="${clickAction}">
+              ${group.acs.map(item => {
+                let isActive = false;
+                let state = 'off';
+                let currentTemp = '--';
+            
+                // Get live data from Home Assistant
+                const stateObj = this._hass.states[item.entityId];
+                if (stateObj) {
+                    state = stateObj.state.toLowerCase();
+                    isActive = state !== 'off';
+                    const temp = parseFloat(stateObj.attributes.current_temperature);
+                    if (!isNaN(temp)) currentTemp = Math.round(temp);
+                }
+            
+                let modeClass = '';
+                if (state === 'cool') modeClass = 'cool';
+                if (state === 'heat') modeClass = 'heat';
+                if (state === 'dry') modeClass = 'dry';
+                if (state === 'fan_only') modeClass = 'fan';
+            
+                const clickAction = isEdit 
+                  ? `event.stopPropagation(); window.ncPlatform.state.selectedFloorId = '${item.floorId}'; window.ncPlatform.state.selectedRoomId = '${item.roomId}'; window.ncPlatform.openEditDialog('card', '${item.cardId}');`
+                  : `window.ncPlatform.openACControl('${item.entityId}', '${item.name || ''}')`; 
+            
+                return `
+                  <div class="device-card type-climate ${modeClass} ${isActive ? 'active' : ''} ${isEdit ? 'card-edit-mode' : ''}"
+                       onclick="${clickAction}">
+                    
+                    <div class="card-top-row" style="justify-content: space-between; align-items: center;">
                       
-                      <div class="card-top-row" style="justify-content: space-between; align-items: center;">
-                        
-                      <div class="room-temp-display" 
-                          style="font-weight: 800; line-height: 1; color: #32ADE6;">
-                        ${currentTemp}°
-                      </div>
-                        
-                        <div class="ac-toggle-btn ${isActive ? 'active' : ''}" 
-                             style="font-size: 14px; padding: 4px 10px; border: 1px solid ${isActive ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.3)'};"
-                             onclick="event.stopPropagation(); window.ncPlatform.toggleACPower('${c.power}', ${!isActive})">
-                          ${isActive ? 'ON' : 'OFF'}
-                        </div>
-                      </div>
-
-                      <div class="card-bottom-row" style="margin-top: auto;">
-                        
-                        <div class="card-name" 
-                             style="color: ${isActive ? '#000000' : '#ffffff'};">
-                             ${item.name || 'AC Unit'}
-                        </div>
-
-                      </div>
-
+                    <div class="room-temp-display" style="font-weight: 800; line-height: 1; color: #32ADE6;">
+                      ${currentTemp}°
                     </div>
-                  `;
-                }).join('')}
+                      
+                      <div class="ac-toggle-btn ${isActive ? 'active' : ''}" 
+                           style="font-size: 14px; padding: 4px 10px; border: 1px solid ${isActive ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.3)'};"
+                           onclick="event.stopPropagation(); window.ncPlatform.toggleACPower('${item.entityId}', ${!isActive})">
+                        ${isActive ? 'ON' : 'OFF'}
+                      </div>
+                    </div>
+            
+                    <div class="card-bottom-row" style="margin-top: auto;">
+                      <div class="card-name" style="color: ${isActive ? '#000000' : '#ffffff'};">
+                           ${item.name || 'AC Unit'}
+                      </div>
+                    </div>
+                  </div>
+                `;
+            }).join('')}
 
                 ${isEdit ? `
                   <div class="device-card add-card-style" 
@@ -2061,6 +2108,7 @@ ${renderTunableControl(
 )}
           ${renderACControl(this.state.acControlOpen)}
           
+          ${renderRoboControl(this.state.roboControlOpen)}
           <!-- 👇 ADD THESE TWO POPUPS 👇 -->
           ${renderMusicPopup(
             this.state.musicControlOpen,
@@ -2083,21 +2131,23 @@ ${renderTunableControl(
           
           <div id="popup-container"></div>
           
- ${this.state.dialogType === 'add-ac-custom' 
-  ? renderAcDialog(this.state.dialogOpen, this.state.dialogInput, this._hass)
-  : renderDialog(
-    this.state.dialogOpen, 
-    this.state.dialogType, 
-    this.state.dialogInput, 
-    this.state.dialogIcon, 
-    this._hass, 
-    editItemName, 
-    this.state.selectedDeviceType, 
-    this.state.selectedLightType,
-    this.state.dialogName,        // ← Parameter 9
-    this.state.editItemCard,       // ← Parameter 10
-  )
-}       `;   
+          ${this.state.dialogType === 'add-ac-custom' 
+            ? renderAcDialog(this.state.dialogOpen, this.state.dialogInput, this._hass)
+            : this.state.dialogType === 'add-vacuum'
+            ? renderRoboDialog(this.state.dialogOpen, this.state.dialogInput, this._hass)
+            : renderDialog(
+              this.state.dialogOpen, 
+              this.state.dialogType, 
+              this.state.dialogInput, 
+              this.state.dialogIcon, 
+              this._hass, 
+              editItemName, 
+              this.state.selectedDeviceType, 
+              this.state.selectedLightType,
+              this.state.dialogName,        
+              this.state.editItemCard       
+            )
+          }       `; 
 
           const floorTabs = this.shadowRoot.getElementById('floorTabs');
           if (floorTabs) {
@@ -2153,6 +2203,20 @@ function renderAcDialog(isOpen, inputVal, hass) {
   const inputStyle = "width:100%; padding:12px; background:#222; border:1px solid #333; color:#fff; border-radius:8px; margin-bottom:10px; box-sizing:border-box;";
   const labelStyle = "font-size:11px; color:#888; margin-bottom:4px; display:block; font-weight:600;";
 
+  // Auto-generate the list of ACs from Home Assistant
+  const acOptions = [];
+  if (hass && hass.states) {
+    Object.keys(hass.states).forEach(entityId => {
+      if (entityId.startsWith('climate.')) {
+        const name = hass.states[entityId].attributes.friendly_name || entityId;
+        acOptions.push(`<option value="${entityId}">${name}</option>`);
+      }
+    });
+  }
+
+  // Sort alphabetically
+  acOptions.sort();
+
   return `
     <div class="dialog-backdrop" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:10000; display:flex; align-items:center; justify-content:center;">
       <div class="dialog-card" style="background:#111; padding:25px; border-radius:20px; width:90%; max-width:400px; border:1px solid #333; box-shadow:0 20px 50px rgba(0,0,0,0.5);">
@@ -2160,26 +2224,61 @@ function renderAcDialog(isOpen, inputVal, hass) {
         <h3 style="margin:0 0 20px 0; color:#fff;">Add Smart AC</h3>
 
         <label style="${labelStyle}">Display Name</label>
-        <input type="text" id="ac-name" placeholder="e.g. Server Room AC" style="${inputStyle}" value="${inputVal || ''}">
+        <input type="text" id="ac-name" placeholder="e.g. Master Bedroom AC" style="${inputStyle}" value="${inputVal || ''}">
 
-        <label style="${labelStyle}">AC Base ID (from your entities)</label>
-        <input type="text" id="ac-base-id" placeholder="e.g. ac_00" style="${inputStyle}">
+        <label style="${labelStyle}">Select Climate Entity</label>
+        <select id="ac-entity-id" style="${inputStyle}">
+          <option value="" disabled selected>Choose an AC...</option>
+          ${acOptions.join('')}
+        </select>
         
         <div style="font-size:11px; color:#888; margin-top:10px; margin-bottom: 20px; line-height: 1.4;">
-          By typing <b>ac_00</b>, the system will automatically connect to switch.ac_00_power_smart, number.ac_00_target_temp, input_select.ac_00_fan_speed, etc.
+          Select the KNX Climate entity. The system will automatically handle temperature, fan speeds, and power.
         </div>
 
         <div class="dialog-actions" style="display:flex; justify-content:flex-end; gap:10px;">
           <button onclick="window.ncPlatform.closeDialog()" style="padding:10px 20px; background:transparent; border:none; color:#888; cursor:pointer;">Cancel</button>
           <button onclick="window.ncPlatform.saveItem()" style="padding:10px 25px; background:#00d1ed; border:none; border-radius:8px; color:#000; font-weight:bold; cursor:pointer;">Save</button>
         </div>
-
       </div>
     </div>
   `;
 }
 
+function renderRoboDialog(isOpen, inputVal, hass) {
+  if (!isOpen) return '';
+  const inputStyle = "width:100%; padding:12px; background:#222; border:1px solid #333; color:#fff; border-radius:8px; margin-bottom:10px; box-sizing:border-box;";
+  const labelStyle = "font-size:11px; color:#888; margin-bottom:4px; display:block; font-weight:600;";
 
+  const vacOptions = [];
+  if (hass && hass.states) {
+    Object.keys(hass.states).forEach(entityId => {
+      if (entityId.startsWith('vacuum.')) {
+        const name = hass.states[entityId].attributes.friendly_name || entityId;
+        vacOptions.push(`<option value="${entityId}">${name}</option>`);
+      }
+    });
+  }
+
+  return `
+    <div class="dialog-backdrop" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:10000; display:flex; align-items:center; justify-content:center;">
+      <div class="dialog-card" style="background:#111; padding:25px; border-radius:20px; width:90%; max-width:400px; border:1px solid #333; box-shadow:0 20px 50px rgba(0,0,0,0.5);">
+        <h3 style="margin:0 0 20px 0; color:#fff;">Add Robot Vacuum</h3>
+        <label style="${labelStyle}">Display Name</label>
+        <input type="text" id="robo-name" placeholder="e.g. Living Room Robo" style="${inputStyle}" value="${inputVal || ''}">
+        <label style="${labelStyle}">Select Vacuum Entity</label>
+        <select id="robo-entity-id" style="${inputStyle}">
+          <option value="" disabled selected>Choose a Vacuum...</option>
+          ${vacOptions.join('')}
+        </select>
+        <div class="dialog-actions" style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px;">
+          <button onclick="window.ncPlatform.closeDialog()" style="padding:10px 20px; background:transparent; border:none; color:#888; cursor:pointer;">Cancel</button>
+          <button onclick="window.ncPlatform.saveItem()" style="padding:10px 25px; background:#00d1ed; border:none; border-radius:8px; color:#000; font-weight:bold; cursor:pointer;">Save</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
 // --- UPDATED AC POPUP RENDERER ---
 function renderACControl(isOpen) {
   if (!isOpen) return '';
@@ -2205,6 +2304,24 @@ function renderACControl(isOpen) {
                   overflow: hidden;">
            
            <ac-demo-card id="popupAcCard" style="width: 100%; height: 100%;"></ac-demo-card>
+
+      </div>
+    </div>
+  `;
+}
+
+function renderRoboControl(isOpen) {
+  if (!isOpen) return '';
+  return `
+    <div class="cover-overlay" 
+         style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; z-index: 9999; background: #000;" 
+         onclick="window.ncPlatform.closeRoboControl()">
+      
+      <div class="ac-popup-wrapper" 
+           onclick="event.stopPropagation()" 
+           style="width: 100%; height: 100%; background: #000; position: relative; overflow: hidden;">
+           
+           <robo-vac-card id="popupRoboCard" style="width: 100%; height: 100%;"></robo-vac-card>
 
       </div>
     </div>
