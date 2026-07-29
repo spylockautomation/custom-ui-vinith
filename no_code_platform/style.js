@@ -1,3 +1,4 @@
+//Style.js
 export const styles = `
 @import url('https://fonts.googleapis.com/css2?family=Mulish:wght@400;500;600;700;800;900&display=swap');
   /* ============================================
@@ -191,17 +192,18 @@ textarea {
     border: 1px dashed #444;
     color: #fffdfdff;
   }
+
   
-  /* ============================================
+/* ============================================
      4. LEFT PANEL (Mobile - Full Width)
      ============================================ */
   
-  .left-panel-wrapper {
+    .left-panel-wrapper {
     flex: 1;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-    display: block;
+    overflow-y: auto;       /* <--- THIS IS THE PROBLEM */
+    display: block;         /* Note: You have display: flex and display: block. Block overrides flex here */
     background: #000000;
     padding-bottom: 90px;
     padding: 10px 8px;
@@ -216,7 +218,7 @@ textarea {
     padding-bottom: 12px;
     padding-left: 0px;
     padding-right: 0px;
-    overflow-y: visible;
+    overflow-y: visible;    /* <--- THIS IS THE PROBLEM */
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
@@ -224,6 +226,7 @@ textarea {
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
+
   
   .sidebar::-webkit-scrollbar {
     display: none;
