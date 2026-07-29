@@ -1,3 +1,4 @@
+
 // components/favorites.js
 import { renderCard } from './cards.js';
 

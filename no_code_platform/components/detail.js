@@ -1,3 +1,4 @@
+//components/detail.js
 import { renderCard } from './cards.js';
 
 export function renderDetail(room, hass, isEditMode) {
@@ -36,13 +37,17 @@ export function renderDetail(room, hass, isEditMode) {
     (!c.entityId || !c.entityId.startsWith('ac_custom.'))
 );
 
-  const lightCards  = visibleCards.filter(c => getEffectiveType(c) === 'light');
-  const switchCards = visibleCards.filter(c => ['switch', 'input_boolean', 'group'].includes(getEffectiveType(c))); 
+const lightCards = visibleCards.filter(c => 
+  getEffectiveType(c) === 'light' || 
+  getEffectiveType(c) === 'master_ct' // <-- Add this condition
+);
+const switchCards = visibleCards.filter(c => ['switch', 'input_boolean', 'group', 'input_button', 'button'].includes(getEffectiveType(c)));
   const fanCards    = visibleCards.filter(c => getEffectiveType(c) === 'fan');
   const coverCards  = visibleCards.filter(c => getEffectiveType(c) === 'cover');
+  const vacuumCards = visibleCards.filter(c => getEffectiveType(c) === 'vacuum');
   const otherCards  = visibleCards.filter(c => {
-      const t = getEffectiveType(c);
-      return !['light', 'switch', 'input_boolean', 'group', 'fan', 'cover', 'climate'].includes(t);
+    const t = getEffectiveType(c);
+    return !['light', 'switch', 'input_boolean', 'group', 'fan', 'cover', 'climate', 'vacuum', 'master_ct', 'input_button', 'button'].includes(t);
   });
 
   // ✅ HELPER: Wrap card with drag functionality in edit mode
@@ -118,6 +123,13 @@ export function renderDetail(room, hass, isEditMode) {
         </div>
       ` : ''}
 
+      ${vacuumCards.length > 0 ? `
+        <div class="section-label">ROBOTS</div>
+        <div class="cards-grid">
+          ${vacuumCards.map(card => wrapWithDrag(card, renderCard(card, hass, isEditMode))).join('')}
+        </div>
+      ` : ''}
+
       ${otherCards.length > 0 ? `
         <div class="section-label">DEVICES</div>
         <div class="cards-grid">
@@ -127,11 +139,18 @@ export function renderDetail(room, hass, isEditMode) {
       
       ${isEditMode ? `
         <div class="section-label">ADD NEW</div>
-        <div class="cards-grid">
+        <div class="cards-grid" style="grid-template-columns: repeat(2, 1fr);">
+          
           <div class="device-card" style="border: 1px dashed #444; background:transparent; justify-content:center; align-items:center;" onclick="window.ncPlatform.openDialog('add-card')">
             <div style="font-size:28px; color:#666;">+</div>
-            <div style="font-size:11px; color:#666; margin-top:8px; font-weight:600;">ADD DEVICE</div>
+            <div style="font-size:11px; color:#666; margin-top:8px; font-weight:600;">DEVICE</div>
           </div>
+          
+          <div class="device-card" style="border: 1px dashed #444; background:transparent; justify-content:center; align-items:center;" onclick="window.ncPlatform.openDialog('add-vacuum')">
+            <div style="font-size:28px; color:#666;">+</div>
+            <div style="font-size:11px; color:#666; margin-top:8px; font-weight:600;">VACUUM</div>
+          </div>
+          
         </div>
       ` : ''}
       

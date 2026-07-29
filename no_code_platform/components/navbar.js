@@ -1,3 +1,5 @@
+//components/navbar.js
+
 export function renderNavbar(activeTab) {
   // 1. Define filenames exactly as they are in your folder
   const items = [

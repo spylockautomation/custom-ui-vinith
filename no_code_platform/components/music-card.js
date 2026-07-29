@@ -1,5 +1,3 @@
-
-
 // components/music-card.js
 
 // --- 1. THE MAIN DASHBOARD (Lists Rooms & Mini Cards) ---
@@ -423,7 +421,7 @@ export function renderMediaBrowserDialog(isOpen, entityId, mediaData) {
   );
   if (localItem) localMediaId = localItem.media_content_id;
 
-  // 2. Check if we are at the global root
+  // 2. Check if we are at the global root (meaning the ID doesn't include 'local')
   const isRoot = !mediaData.media_content_id || !mediaData.media_content_id.includes('local');
   
   // 3. Filter items: If we are at the root, ONLY show "My media"
@@ -441,28 +439,14 @@ export function renderMediaBrowserDialog(isOpen, entityId, mediaData) {
     // Check if it's an actual file (song/image) instead of a folder
     const isFile = item.can_play && !item.can_expand;
     
-    // Check if it is the "My media" root folder
-    const isMyMediaRoot = item.title.toLowerCase().includes('my media') || item.title.toLowerCase().includes('local');
-
-    let bgImage = 'background: #1a1a1a;';
-    let fallbackIcon = '🎵';
-
-    // Apply custom styles for folders vs actual files
-    if (isMyMediaRoot) {
-        bgImage = 'background: linear-gradient(135deg, #151515 0%, #0a2e35 100%);';
-        fallbackIcon = '🗂️';
-    } else if (item.thumbnail) {
-        bgImage = `background-image: url('${item.thumbnail}'); background-size: cover; background-position: center;`;
-        fallbackIcon = '';
-    } else if (item.media_class === 'directory') {
-        fallbackIcon = '📁';
-    }
+    const bgImage = item.thumbnail ? `background-image: url('${item.thumbnail}'); background-size: cover; background-position: center;` : 'background: #1a1a1a;';
+    const fallbackIcon = item.thumbnail ? '' : (item.media_class === 'directory' ? '📁' : '🎵');
     
-    // Delete Button - Slightly smaller for mobile layout
+    // ✅ NEW: Delete Button (Only shows on files, not folders)
     const deleteBtn = isFile ? `
         <div class="media-delete-btn" 
              onclick="event.stopPropagation(); window.ncPlatform.deleteMediaItem('${entityId}', '${safeId}', '${mediaData.media_content_id || ''}', '${mediaData.media_content_type || ''}')" 
-             style="position:absolute; top:6px; right:6px; background:rgba(255, 60, 60, 0.85); color:#fff; border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; font-size:12px; z-index:10; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(4px);">
+             style="position:absolute; top:6px; right:6px; background:rgba(255, 60, 60, 0.85); color:#fff; border-radius:50%; width:28px; height:28px; display:flex; align-items:center; justify-content:center; font-size:14px; z-index:10; border: 1px solid rgba(255,255,255,0.2); backdrop-filter: blur(4px);">
              🗑️
         </div>
     ` : '';
@@ -486,7 +470,7 @@ export function renderMediaBrowserDialog(isOpen, entityId, mediaData) {
     `;
   }).join('');
 
-  // Only render the upload card if we are NOT at the root
+  // ✅ FIX: Only render the upload card if we are NOT at the root
   const uploadCard = isRoot ? '' : `
       <label class="media-item" onclick="event.stopPropagation()" 
              style="border-radius:14px; padding:12px; text-align:center; cursor:pointer; border:2px dashed #00d1ed; aspect-ratio: 1/1; display:flex; flex-direction:column; align-items:center; justify-content:center; background: rgba(0, 209, 237, 0.05); transition: all 0.2s;"
@@ -506,18 +490,16 @@ export function renderMediaBrowserDialog(isOpen, entityId, mediaData) {
       <div class="dialog" onclick="event.stopPropagation()" style="max-width: 480px !important; width: 100% !important; background: #151515 !important; border-radius: 20px !important; border: 1px solid #2a2a2a !important; padding: 20px !important; max-height: 85vh !important; display: flex; flex-direction: column; position: relative !important; z-index: 10006 !important; box-shadow: 0 25px 50px rgba(0,0,0,0.5);">
         
         <div style="display:flex; align-items:center; justify-content: space-between; margin-bottom:20px; border-bottom: 1px solid #222; padding-bottom: 12px; width: 100%;">
-           <div style="display:flex; align-items:center; cursor:pointer;" 
-                onclick="${isRoot ? `window.ncPlatform.closeMediaBrowser();` : `window.ncPlatform.openCustomMediaBrowser('${entityId}');`}">
+           <div style="display:flex; align-items:center; cursor:pointer;" onclick="window.ncPlatform.openMusicControl('${entityId}'); window.ncPlatform.closeMediaBrowser();">
              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#00d1ed" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="margin-right:10px;"><path d="M15 18l-6-6 6-6"/></svg>
              <div style="font-size:14px; font-weight:800; color:#00d1ed; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 250px;">
-                ${isRoot ? 'Media Sources' : 'Back to Root'}
+                ${mediaData.title || 'Media'}
              </div>
            </div>
            <div style="cursor:pointer; color:#888; font-size: 20px;" onclick="window.ncPlatform.closeMediaBrowser()">✖</div>
         </div>
         
-        <!-- ✅ THE MAGIC FIX: "auto-fill" with "minmax(115px)" allows the grid to adapt to small phone screens perfectly! -->
-        <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); gap:12px; overflow-y: auto; padding-right: 5px; padding-bottom: 10px; align-content: start; flex: 1;">
+        <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; overflow-y: auto; padding-right: 5px; padding-bottom: 10px; align-content: start; flex: 1;">
            ${uploadCard}
            ${items.length > 0 ? gridHTML : '<div style="color:#666; font-size:12px; grid-column: 1 / -1; text-align:center; padding:30px;">Folder is empty</div>'}
         </div>

@@ -1,5 +1,5 @@
-// components/dialog.js
 
+// components/dialog.js
 // Device Type Configuration
 const DEVICE_TYPES = [
   { id: 'light', icon: '💡', label: 'Light' },
@@ -8,7 +8,9 @@ const DEVICE_TYPES = [
   { id: 'cover', icon: '🪟', label: 'Cover' },
   { id: 'climate', icon: '❄️', label: 'AC' },
   { id: 'sensor', icon: '📊', label: 'Sensor' },
+  { id: 'button', icon: '🔘', label: 'Push Button' },
   { id: 'linked_auto', icon: '🔗', label: 'Linked Auto' },
+  { id: 'master_ct', icon: '🌡️', label: 'Master CT' },
 ];
 
 // Light Type Configuration
@@ -30,7 +32,7 @@ const ROOM_EMOJIS = [
   '🍽️','🍴','🥗','🍲','🥤','🧂',
   '🛕','🪔','🙏','📿','🕉️','🌼',
   '🚿','🚽','🧻','🪥','🧼','🛁',
-  '🧺',
+  '🧺','🧹',
   '🪜','⬆️','⬇️',
   '🚶','🛤️',
   '🌿','🌳','🌸','🌼','🍃','🪴',
@@ -43,25 +45,31 @@ const ROOM_EMOJIS = [
 
 // ✅ NEW: Custom SVG Icons List
 const CARD_ICONS = [
-  'ac.svg', 'air-conditioner (2).svg', 'air-conditioner.svg', 'amplifier.svg',
-  'brightness (1).svg', 'bulb.svg', 'ceiling-fan (1).svg', 'ceiling-fan (2).svg',
-  'ceiling-fan (3).svg', 'ceiling-fan (4).svg', 'ceiling-fan.svg', 'ceiling-lamp (1).svg',
-  'ceiling-lamp (2).svg', 'ceiling-lamp (3).svg', 'ceiling-lamp_1.svg', 'ceiling.svg',
-  'chandelier (2).svg', 'chandelier (3).svg', 'chandelier (4).svg', 'chandelier (5).svg','home-theater.svg',
-  'chandelier_1.svg', 'contrast.svg', 'cooling-fan.svg', 'curtain_close.svg',
-  'curtain_open.svg', 'curtain_stop.svg', 'curtains.svg', 'desk-lamp (1).svg',
-  'desk-lamp.svg', 'electric-fan.svg', 'electric.svg', 'electricity.svg',
-  'fan (2).svg', 'fan (3).svg', 'fan (4).svg', 'fav.svg', 'floor-lamp (1).svg',
-  'floor-lamp (2).svg', 'floor-lamp (3).svg', 'floor-lamp.svg', 'fluorescent.svg',
-  'home.svg', 'lamp (1).svg', 'led-light.svg', 'led-strip (2).svg', 'led-strip.svg',
-  'light-table.svg', 'light.svg', 'music.svg', 'new_fan_1 (1).svg', 'power-plug.svg',
-  'power-socket (1).svg', 'power-socket.svg', 'power.svg', 'projector.svg',
-  'scene_clap_2.svg', 'scene_clap.svg', 'scenes.svg', 'socket (2).svg',
-  'spotlight (2).svg', 'spotlight (3).svg', 'spotlight (4).svg', 'spotlight (6).svg',
-  'spotlight (8).svg', 'spotlight_5.svg', 'spotlight_7.svg', 'stand-fan.svg',
-  'strip.svg', 'table-fan (1).svg', 'table-fan (2).svg', 'table-fan.svg',
-  'table-lamp (1).svg', 'table-lamp.svg', 'ultraviolet.svg', 'wall (1).svg',
-  'wall-lamp (1).svg', 'wall-lamp.svg', 'wall-socket.svg', 'wall.svg'
+  
+    '1.svg', '2.svg', '3.svg', '4.svg', '5.svg', '6.svg',
+    'ac.svg', 'air-conditioner (2).svg', 'air-conditioner.svg', 'amplifier.svg',
+    'brightness (1).svg', 'bulb.svg', 'ceiling copy.svg',
+    'ceiling-fan (1).svg', 'ceiling-fan (2).svg', 'ceiling-fan (3).svg', 'ceiling-fan (4).svg', 'ceiling-fan.svg',
+    'ceiling-lamp (1).svg', 'ceiling-lamp (2).svg', 'ceiling-lamp (3).svg', 'ceiling-lamp_1.svg',
+    'ceiling.svg', 'chandelier (2).svg', 'chandelier (3).svg', 'chandelier (4).svg', 'chandelier (5).svg',
+    'chandelier_1.svg', 'contrast.svg', 'cooling-fan copy.svg', 'cooling-fan.svg',
+    'curtain_close.svg', 'curtain_open.svg', 'curtain_stop.svg', 'curtains copy.svg', 'curtains.svg',
+    'desk-lamp (1).svg', 'desk-lamp.svg', 'electric-fan copy.svg', 'electric-fan.svg',
+    'electric.svg', 'electricity.svg', 'fan (2) copy 2.svg', 'fan (2) copy.svg', 'fan (2).svg',
+    'fan (3) copy.svg', 'fan (3).svg', 'fan (4).svg', 'fav.svg',
+    'floor-lamp (1).svg', 'floor-lamp (2).svg', 'floor-lamp (3).svg', 'floor-lamp.svg',
+    'fluorescent.svg', 'home.svg', 'lamp (1).svg', 'led-light.svg',
+    'led-strip (2).svg', 'led-strip 2.svg', 'led-strip.svg',
+    'light-table.svg', 'light.svg', 'music.svg', 'new_fan_1 (1).svg',
+    'power-plug.svg', 'power-socket (1).svg', 'power-socket.svg', 'power.svg',
+    'projector.svg', 'scene_clap_2.svg', 'scene_clap.svg', 'scene.svg', 'scenes.svg',
+    'socket (2).svg', 'spotlight (2).svg', 'spotlight (3).svg', 'spotlight (4).svg',
+    'spotlight (6).svg', 'spotlight (8).svg', 'spotlight_5.svg', 'spotlight_7.svg',
+    'stand-fan.svg', 'strip.svg', 'table-fan (1).svg', 'table-fan (2).svg', 'table-fan.svg',
+    'table-lamp (1).svg', 'table-lamp.svg', 'ultraviolet.svg',
+    'wall (1).svg', 'wall-lamp (1).svg', 'wall-lamp.svg', 'wall-socket.svg', 'wall.svg', 'wardrobe.svg', 'television.svg','robot-vacuum.svg', 'vacuum-cleaner.svg','wall (1).svg', 'lamp_n.svg',
+    'Fan_wall.svg', 'chandlier_wall.svg',
+    
 ];
 
 
@@ -158,7 +166,7 @@ export function renderDialog(isOpen, type, inputValue, selectedIcon, hass, editI
   const renderEntitySelector = (filterDomains = null) => {
     // ✅ ADD 'cover' and 'climate' TO THIS LIST
     // ✅ ADD 'cover' and 'climate' TO THIS LIST
-    const domains = filterDomains || ['light', 'switch', 'cover', 'fan', 'climate', 'group', 'input_boolean', 'number', 'automation', 'scene', 'script', 'media_player'];
+    const domains = filterDomains || ['light', 'switch', 'cover', 'fan', 'climate', 'group', 'input_boolean', 'input_button', 'button', 'number', 'automation', 'scene', 'script', 'media_player', 'vacuum'];
     
     const entities = Object.keys(hass.states)
       .filter(eid => domains.includes(eid.split('.')[0]))
@@ -262,6 +270,22 @@ export function renderDialog(isOpen, type, inputValue, selectedIcon, hass, editI
             }).join('')}
           </select>
           <div style="font-size:10px; color:#888; margin-top:10px;">Both entities will turn ON/OFF together when you tap the card.</div>
+        </div>
+      ` : ''}
+
+      ${(selectedDeviceType === 'master_ct' || (editItemCard && (editItemCard.deviceTypeOverride === 'master_ct' || editItemCard.type === 'master_ct'))) ? `
+        <div style="margin-top: 16px; padding: 12px; background: #0a0a0a; border: 1px solid #32ADE6; border-radius: 12px;">
+          <div class="dialog-section-title" style="margin-top: 0; color: #32ADE6;">🌡️ Target Light Entities</div>
+          <textarea id="master-ct-targets" placeholder="light.bulb_1, light.bulb_2" 
+                    style="width:100%; padding:10px; background:#111; color:white; border:1px solid #2a2a2a; border-radius:8px; min-height: 60px; resize: vertical;">${editItemCard && editItemCard.targetEntities ? editItemCard.targetEntities : ''}</textarea>
+          <div style="font-size:10px; color:#888; margin-top:8px; margin-bottom: 12px;">Comma-separated list of entities to control together. (You can leave the "Select Entity" dropdown blank for this card).</div>
+          
+          <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; border-top: 1px solid #333; padding-top: 12px;">
+            <input type="checkbox" id="invert-ct-checkbox" 
+                   ${editItemCard && editItemCard.invertColorTemp ? 'checked' : ''}
+                   style="width: 20px; height: 20px; cursor: pointer;">
+            <span style="color: #fff; font-size: 13px; font-weight: 600;">🔄 Invert Color Temperature</span>
+          </label>
         </div>
       ` : ''}
 
